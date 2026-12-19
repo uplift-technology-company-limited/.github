@@ -218,6 +218,20 @@ runs:
           docker push "$REGISTRY/$IMAGE_REPO:$MOVING_TAG"
         fi
 
+        # บน pool host (uplift-server-01): จดชื่อ image ที่ push แล้วลง ledger ของ runner ตัวนี้
+        # hook job-completed (ghrunner-job-gc · INFRA-165) จะลบ tag ในเครื่องหลัง job จบ — registry ยังเก็บไว้ครบ
+        # เขียน ledger พลาด ⇒ ห้ามทำ step ล้ม
+        if [ -n "$POOL_HOST" ] && [ -n "${RUNNER_NAME:-}" ]; then
+          {
+            ledger_dir="${UPLIFT_CI_PUSHED_DIR:-$HOME/.uplift-ci-pushed}"
+            mkdir -p "$ledger_dir"
+            {
+              echo "$IMAGE"
+              if [ "$PUSH_LATEST" = "true" ]; then echo "$REGISTRY/$IMAGE_REPO:$MOVING_TAG"; fi
+            } >> "$ledger_dir/${RUNNER_NAME}"
+          } 2>/dev/null || true
+        fi
+
         echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
         echo "tag=$SHA" >> "$GITHUB_OUTPUT"
         echo "Built and pushed $IMAGE"
