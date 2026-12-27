@@ -213,9 +213,23 @@ runs:
           DOCKER_BUILDKIT=1 docker "${args[@]}"
         fi
         # ที่นั่งปล่อยเมื่อ build จบ (ก่อน push): push ใช้เน็ต ไม่ใช้แรม
-        docker push "$IMAGE"
+        # INFRA-195: registry ของ server-01 (zot เก็บใน R2) ค้างทั้งตัวเป็นช่วง ๆ 30-40 วิ ⇒ PUT manifest
+        #   ได้ 'timeout awaiting response headers' ทั้งที่ zot รับแล้ว (201) · push ซ้ำปลอดภัย: layer ที่มีแล้ว
+        #   HEAD 200 ข้าม และ manifest เดิม PUT ซ้ำได้ ⇒ ลอง 3 รอบ เว้น 20/40 วิ แทนการล้มทั้ง deploy
+        push_retry() {
+          local n
+          for n in 1 2 3; do
+            docker push "$1" && return 0
+            [ "$n" = 3 ] && break
+            echo "::warning::docker push $1 ล้มรอบที่ $n · ลองใหม่ใน $((n * 20)) วิ (INFRA-195)"
+            sleep $((n * 20))
+          done
+          echo "::error::docker push $1 ล้ม 3 รอบ"
+          return 1
+        }
+        push_retry "$IMAGE"
         if [ "$PUSH_LATEST" = "true" ]; then
-          docker push "$REGISTRY/$IMAGE_REPO:$MOVING_TAG"
+          push_retry "$REGISTRY/$IMAGE_REPO:$MOVING_TAG"
         fi
 
         # บน pool host (uplift-server-01): จดชื่อ image ที่ push แล้วลง ledger ของ runner ตัวนี้
