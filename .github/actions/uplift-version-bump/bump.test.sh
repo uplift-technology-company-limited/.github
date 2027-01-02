@@ -148,6 +148,17 @@ else
   echo "skip - old-logic comparison: commit $BASELINE not available (shallow clone?)"
 fi
 
+# docker-deploy.yml flags the GitHub Release as prerelease from the tag alone.
+# Run the workflow's own lines, so the test cannot drift from what ships.
+SNIPPET=$(sed -n '/^ *prerelease=false$/,/^ *payload=/{/payload=/!p;}' "$HERE/../../workflows/docker-deploy.yml")
+release_flag() { TAG=$1 bash -ec "$SNIPPET"$'\n''echo "$prerelease"'; }
+for t in v1.2.3 uplift-v1.5.2 api-v0.1.1 console-v0.1.1 my-app-v2.0.0 v1.2.3+build-7 uplift-v1.5.2+b-1; do
+  check "release '$t' is not a prerelease" false "$(release_flag "$t")"
+done
+for t in v0.3.13-dev.41 v0.3.13-uat.5.2 uplift-v1.5.3-dev.4 api-v0.1.2-uat.9 v2.0.0-rc-1 v1.2.3-dev.1+b-7; do
+  check "release '$t' is a prerelease" true "$(release_flag "$t")"
+done
+
 echo
 echo "passed=$PASS failed=$FAIL"
 [ "$FAIL" -eq 0 ]
