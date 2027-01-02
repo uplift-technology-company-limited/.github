@@ -443,7 +443,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.release_tag }}
         run: |
-          payload=$(printf '{"tag_name":"%s","name":"%s","generate_release_notes":true}' "$TAG" "$TAG")
+          # A '-' after X.Y.Z marks a SemVer prerelease (v1.2.3-dev.41): flag it
+          # so it never shows up as the repository's latest release. Only there:
+          # prefixes like api-v or uplift-v, and +build metadata, may hold a '-'.
+          prerelease=false
+          if [[ "${TAG%%+*}" =~ [0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$ ]]; then prerelease=true; fi
+          payload=$(printf '{"tag_name":"%s","name":"%s","generate_release_notes":true,"prerelease":%s}' "$TAG" "$TAG" "$prerelease")
           if curl -sf -X POST \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
